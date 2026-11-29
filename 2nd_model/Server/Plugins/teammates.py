@@ -18,7 +18,7 @@ weakest teammate, and a question gets its first option. Bots never wait.
     python -m Plugins.teammates [fights per pairing]      (from Server/)
 
 plays every pairing of the five (two seats each) through the real session
-with the aura plugin, all on one deck, and prints what the analyzer made of
+with the agent plugin, all on one deck, and prints what the analyzer made of
 each style: over all its turns together, and fight by fight.
 """
 import random
@@ -33,7 +33,7 @@ from plugin_host import PluginGuard
 from session import Session
 
 from . import analyzer
-from .aura import create_plugin
+from .agent_plugin import create_plugin
 from .card_groups import describe_hand
 
 STYLES = ("aggressive", "defensive", "scaling", "team", "random")
@@ -140,7 +140,7 @@ def play_fight(styles, enemies, seed, steps=1500):
     each scored turn), and the fight's `result` and `refused` count."""
     lines = _Lines()
     s = Session(Combat, required_players=len(styles), seed=seed,
-                plugin=PluginGuard(create_plugin(), "aura"), combat_log=lines)
+                plugin=PluginGuard(create_plugin(), "agent_plugin"), combat_log=lines)
     s.ALLY_TYPE_ID = TeammateIronclad.type_id()
     s.ENEMY_TYPE_IDS = tuple(enemies)
     sids = ["s%d" % (i + 1) for i in range(len(styles))]
@@ -160,13 +160,13 @@ def play_fight(styles, enemies, seed, steps=1500):
                                    **{k: v for k, v in action.items() if k != "type"}))
         refused += any(m["type"] == "error" for to, m in out if to == sid)
 
-    aura = s.plugin.plugin
+    agent_plugin = s.plugin.plugin
     seats = []
     for sid in sids:
         unit_id = s.players[sid].unit_id
         seats.append({
             "unit_id": unit_id, "style": style_of[sid],
-            "profile": analyzer.values(aura.profiles[unit_id]),
+            "profile": analyzer.values(agent_plugin.profiles[unit_id]),
             "turns": [l for l in lines.lines if l["event"] == "analyzer_input" and l["unit_id"] == unit_id],
             "result": s.combat.result.name if s.combat.result else None,
             "refused": refused,

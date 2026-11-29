@@ -20,7 +20,7 @@ from GameEngine.Registry.card_registry import known_card_ids
 from GameEngine.Registry.unit_registry import create_ally, create_enemy, register_ally
 from GameEngine.Units.Allies._ally import Ally
 from Plugins import action_space as menu
-from Plugins.aura import create_plugin
+from Plugins.agent_plugin import create_plugin
 
 bad = []
 def check(l, c, d=""):
@@ -340,7 +340,7 @@ check("an option slot maps to the option a divide-and-conquer round fed in",
 check("stop", menu.decode(menu.STOP, [None] * 10) == {"type": "choose", "option_index": -1})
 
 # The agent's format carries it, fresh, with every state and ready_changed.
-s = Session(Combat, required_players=2, seed=5, plugin=PluginGuard(create_plugin(), "aura"))
+s = Session(Combat, required_players=2, seed=5, plugin=PluginGuard(create_plugin(), "agent_plugin"))
 s.ENEMY_TYPE_IDS = ("dummy1",)
 s.add_player("sid1")
 s.add_player("sid2")

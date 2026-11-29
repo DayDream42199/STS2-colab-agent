@@ -1,4 +1,4 @@
-"""The agent's plugin (config.PLUGIN = "Plugins.aura"): the agent's format,
+"""The agent's plugin (config.PLUGIN = "Plugins.agent_plugin"): the agent's format,
 and the Characteristic Analyzer.
 
 **Cards.** A client that identified as the agent ({"role": "agent"}) gets,
@@ -14,6 +14,10 @@ and to a question (`choice_required`):
 A descriptor: id, upgraded, type, cost, target, keywords, damage, hits, block,
 statuses (what it applies, by scope: self / target / all_allies /
 all_enemies), groups (now / scale / team / self) - see card_groups.py.
+
+**Table.** The agent's state also carries what a player sees on the table but the plain state leaves out:
+`turn` (the turn number), each player's `covering` (whom their Intercept covers) and each enemy's `blowing`
+(a Waterfall Giant brought down, about to blow). Agent clients read these (CollabAgentTraining's agent_client.py).
 
 **Actions.** With every state, and every `ready_changed` (a teammate ending
 or waiting changes what is open without a new state), the agent gets its own
@@ -67,8 +71,8 @@ def _values(card_id, upgraded, cost, damage, hits, block, groups, energy):
             "dmg": (damage or 0) * hits, "block": block or 0, "groups": list(groups)}
 
 
-class Aura:
-    name = "aura"
+class AgentPlugin:
+    name = "agent_plugin"
 
     def __init__(self):
         self.turns = {}          # unit_id -> _Turn
@@ -83,9 +87,11 @@ class Aura:
         payload = message.get("payload") or {}
         if kind == "state" and payload.get("combat"):
             self._add_cards(session.combat, payload["combat"])
+            self._add_links(session.combat, payload["combat"])
             payload["profiles"] = {unit_id: analyzer.values(profile)
                                    for unit_id, profile in self.profiles.items()
                                    if unit_id != _unit_of(session, recipient)}
+            payload["turn"] = session.combat.turn_number
             self._add_menu(session, recipient, payload)
         elif kind == "ready_changed":
             self._add_menu(session, recipient, payload)
@@ -113,6 +119,19 @@ class Aura:
                 for entry in entries:
                     entry.update(describe_card(_ref(entry), ally))
             ally_state["deck_cards"] = [describe_card(card, ally) for card in ally.deck]
+
+    @staticmethod
+    def _add_links(combat, state):
+        """What a player sees on the table but the plain state leaves out: whom each player's Intercept covers
+        (`covering`, unit ids, empty without one) and an enemy brought down but not dead (`blowing`: a Waterfall
+        Giant about to blow, "pending" then "exploding"; None otherwise)."""
+        for ally_state in state.get("allies", ()):
+            ally = combat.find_unit(ally_state["unit_id"])
+            st = ally.get_status("intercepting") if ally is not None else None
+            ally_state["covering"] = [unit.unit_id for unit in st.covered] if st is not None and st.amount > 0 else []
+        for enemy_state in state.get("enemies", ()):
+            enemy = combat.find_unit(enemy_state["unit_id"])
+            enemy_state["blowing"] = getattr(enemy, "blowing", None)
 
     @staticmethod
     def _add_options(combat, payload):
@@ -246,4 +265,4 @@ def _ref(entry):
 
 
 def create_plugin():
-    return Aura()
+    return AgentPlugin()

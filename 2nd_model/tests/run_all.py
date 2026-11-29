@@ -35,7 +35,7 @@ SCRIPTS = [
     "test_rng_streams.py", # one seeded stream per purpose; the global random untouched
     "test_card_groups.py", # the agent plugin: card groups and descriptors
     "test_analyzer.py",    # the Characteristic Analyzer: arithmetic, and through the session
-    "test_turn_export.py", # a log's raw lines as turns; aura turns rebuilt by a replay
+    "test_turn_export.py", # a log's raw lines as turns; analyzer turns rebuilt by a replay
     "test_teammates.py",   # five scripted teammates, and the analyzer reading their styles
     "test_ironclad_game.py",  # Ironclad behaviour as the installed game's code has it
     "test_colorless_game.py",  # colorless, event, status and curse cards as the game's code has them

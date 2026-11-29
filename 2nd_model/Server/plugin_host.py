@@ -87,7 +87,7 @@ class PluginGuard:
 
 
 def load_plugin(name):
-    """The plugin `name` names (e.g. "Plugins.aura"), or a NullPlugin when
+    """The plugin `name` names (e.g. "Plugins.agent_plugin"), or a NullPlugin when
     there is none - no name, no such file, or one that does not load."""
     if not name:
         return NullPlugin()

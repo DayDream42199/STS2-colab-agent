@@ -210,7 +210,7 @@ def test_collaboration_stats():
 
 
 def test_history():
-    """What the analyzer gets is aura's turn, as the real game logs it."""
+    """What the analyzer gets is the agent plugin's turn, as the real game logs it."""
     rc = scenario(("nibbit",), ["strike", "strike", "defend", "defend", "bash"], ["defend"])
     rc.end_turn(1)                       # the teammate does nothing
     rc.play(0, 0, 4)

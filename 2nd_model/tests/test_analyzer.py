@@ -1,6 +1,6 @@
 """The Characteristic Analyzer: the spec's arithmetic on turns worked out by
 hand (Server/Plugins/analyzer.py), then whole fights through the session with
-the agent's plugin gathering the history (Server/Plugins/aura.py)."""
+the agent's plugin gathering the history (Server/Plugins/agent_plugin.py)."""
 import json, os, sys, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Server"))
 
@@ -13,7 +13,7 @@ from GameEngine.Combat.combat import Combat
 from GameEngine.Registry.unit_registry import register_ally
 from GameEngine.Units.Allies._ally import Ally
 from Plugins import analyzer
-from Plugins.aura import create_plugin
+from Plugins.agent_plugin import create_plugin
 
 bad = []
 def check(l, c, d=""):
@@ -102,7 +102,7 @@ register_ally(FiveCards)
 def fight(plays_by_p2, turns=1):
     folder = tempfile.mkdtemp()
     s = Session(Combat, required_players=2, seed=4, combat_log=CombatLog(folder),
-                plugin=PluginGuard(create_plugin(), "aura"))
+                plugin=PluginGuard(create_plugin(), "agent_plugin"))
     s.ALLY_TYPE_ID = "fivecards"
     s.ENEMY_TYPE_IDS = ("dummy1", "dummy1")
     s.add_player("bot")
@@ -197,7 +197,7 @@ for seed in range(15):
     Probe.DEFAULT_DECK = [CardRef(rng.choice(ids), upgraded=rng.random() < 0.3) for _ in range(14)]
     folder = tempfile.mkdtemp()
     s = Session(Combat, required_players=2 + seed % 2, seed=seed, combat_log=CombatLog(folder),
-                plugin=PluginGuard(create_plugin(), "aura"))
+                plugin=PluginGuard(create_plugin(), "agent_plugin"))
     s.ALLY_TYPE_ID = "probe"
     s.ENEMY_TYPE_IDS = (("nibbit",), ("leafslimemedium", "twigslimesmall"), ("flyconid", "wriggler"))[seed % 3]
     for i in range(s.required_players):

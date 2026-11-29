@@ -1,5 +1,5 @@
 """Card groups and descriptors (Server/Plugins/card_groups.py) and the agent's
-plugin that sends them (Server/Plugins/aura.py).
+plugin that sends them (Server/Plugins/agent_plugin.py).
 
     now     every card that is not a Power        scale   every Power
     team    damages or debuffs an enemy, buffs every player, or touches a
@@ -19,7 +19,7 @@ from GameEngine.Registry.card_registry import create_card, known_card_ids
 from GameEngine.Cards._card_enums import CardType
 from GameEngine.Cards._card_ref import CardRef
 from Plugins.card_groups import GROUPS, STATUS_ROLES, card_info, describe_hand
-from Plugins.aura import create_plugin
+from Plugins.agent_plugin import create_plugin
 
 bad = []
 def check(l, c, d=""):
@@ -136,7 +136,7 @@ def session(plugin):
         s.handle("bot", encode(ClientMessage.IDENTIFY, role="agent"))
     return s, s.add_player("human")
 
-s, out = session(PluginGuard(create_plugin(), "aura"))
+s, out = session(PluginGuard(create_plugin(), "agent_plugin"))
 plain, plain_out = session(None)
 mine = next(m for to, m in out if to == "bot" and m["type"] == "state")["payload"]["combat"]
 theirs = next(m for to, m in out if to == "human" and m["type"] == "state")

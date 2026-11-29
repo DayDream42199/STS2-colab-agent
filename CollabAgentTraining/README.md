@@ -61,6 +61,12 @@ python train.py --timesteps 5000000 --n-envs 8 --subproc         # faster on a m
 python train.py --reward-mode weighted --reward-config reward_weights.json   # the earlier weighted reward
 tensorboard --logdir runs
 ```
+Pausing, stopping and carrying on: a file named `PAUSE` in the run's folder (or in `runs/`, for every run there) freezes
+training within seconds, with next to no CPU, until it is deleted. Ctrl+C stops a run and saves where it was; it also
+saves every 50,000 steps (`<out>/latest_*`), so a closed window or a restart loses little. The same command with
+`--continue` carries on from the furthest save, with its reward scaling, up to `--timesteps` in all, and refuses other
+settings; the earlier log is kept as `progress_part1.csv`. `--low-priority` lets everything else on the PC go first.
+
 Defaults: penalty 45,15,25,15,5; turn 6,10,0.35; scoring baseline at 7,2,0; CDecay 0.5.
 Starting weights (a fight's collaborative part about 0.03 - 0.06): baseline 7,2,0; variant1 0.2,0.2,0;
 variant2 3,3,0; variant3 0,0,3; variant4 3,3,3.
@@ -229,7 +235,7 @@ It looks for `2nd_model/Server` next to this folder; set `STS2_SERVER` if it is 
 - **Turns** are simultaneous, as in the game: the round ends once every player still standing has
   ended. The env's wait, teammate lead and bots work as with the mock. Bots answer questions with the
   first option (the random bot at random).
-- **Analyzer input** comes from 2nd_model's aura plugin hooks: the same turn records a real game logs.
+- **Analyzer input** comes from 2nd_model's agent plugin hooks: the same turn records a real game logs.
 - **Cards**: `real_engine.BLOCK_TO` says where Block goes when a card's target doesn't: Lift's is all the teammate's
   (`Combat.hand_blocks` has no number for it, as it shows what the holder gains), Intercept's is the holder's and the
   teammate is only covered. Agents trained before this saw Lift as a blank card and Intercept as Block on the teammate,
@@ -243,6 +249,25 @@ It looks for `2nd_model/Server` next to this folder; set `STS2_SERVER` if it is 
   enemy turn, so a hit the turn changes (Intercept, Thorns) is not counted differently.
 - About 90 steps a second per env with a random agent (the mock is faster); use `--subproc`.
 - Statuses the input list does not have (some enemy-only ones added since) are left out of the input.
+
+## Playing on the server: `agent_client.py`
+The trained agent as one of the players on 2nd_model's own server, over the network, next to people (2nd_model's
+terminal client) or other clients. Start the server (`cd 2nd_model/Server`, `python main.py`; players and enemies in its
+`config.py`), then:
+```
+python agent_client.py                                        # best_paced_rules, the playtest's favourite, on localhost:5000
+python agent_client.py --version best --host 192.168.1.20 --delay 1
+python agent_client.py --model runs/allcards_4m_s1/final_model.zip --rules paced,timing,defend,rally,gifts,intangible,beaten,cover
+```
+It identifies as the agent, so the server's plugin (`Plugins/agent_plugin.py`) sends the agent's format, and rebuilds from each
+state the fight as the agent saw it in training (`collab_agent/net_combat.py`): the same input, the same mask, the
+version's play-time rules (`playtest.agent_move`), questions by divide and conquer. As in the playtest, it waits once at
+the start of each turn so the others go first, and paced versions wait after each card. `--delay` (0.6 s) gives people
+time to follow; it also lets the client take in what the others did meanwhile before it decides. Each move carries a
+`decision` the server's combat log keeps. `python test_agent_client.py` plays fights through an in-process Session and
+checks, at every decision, that the input, mask, danger and move are exactly those of the training's own view of the
+same fight, and that the server refuses nothing. Over a real network a Wait can cross another player's end of turn and
+be refused ("Nobody else is still to act"); nothing changes and the agent decides again.
 
 ## Plugging in another engine
 `env.py` and `observation.py` only use these parts of `engine.Combat` (`real_engine.RealCombat` has them all):

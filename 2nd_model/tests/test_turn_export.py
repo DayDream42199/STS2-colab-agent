@@ -1,5 +1,5 @@
 """A combat log's raw lines as turns (Server/Plugins/turn_export.py), and the
-aura plugin's turns rebuilt by a replay for a log written without it
+agent plugin's turns rebuilt by a replay for a log written without it
 (history_export.load / rebuild)."""
 import json, os, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -14,7 +14,7 @@ from Protocol.enums import ClientMessage
 from GameEngine.Combat.combat import Combat
 from GameEngine.Registry.card_registry import create_card
 from GameEngine.Cards._card_enums import TargetType
-from Plugins.aura import create_plugin
+from Plugins.agent_plugin import create_plugin
 from Plugins.history_export import export, load, rebuild
 from Plugins.turn_export import MOVES, show, turns
 
@@ -28,13 +28,13 @@ def send(s, sid, kind, **payload):
     return s.handle(sid, encode(kind, **payload))
 
 
-def fight(with_aura):
+def fight(with_plugin):
     """One fight by the protocol only, so a replay can follow it: a refused
     play, a wait and a Defend sent with a target it does not take, then each
     player plays what they can afford and ends. Returns the log's path."""
     folder = tempfile.mkdtemp()
     s = Session(Combat, required_players=2, seed=77, combat_log=CombatLog(folder),
-                plugin=PluginGuard(create_plugin(), "aura") if with_aura else None)
+                plugin=PluginGuard(create_plugin(), "agent_plugin") if with_plugin else None)
     s.ENEMY_TYPE_IDS = ("leafslimemedium",)
     s.add_player("a")
     s.add_player("b")
@@ -70,7 +70,7 @@ def fight(with_aura):
 strip = lambda line: {k: v for k, v in line.items() if k not in ("seq", "time", "rebuilt")}
 
 print("== the raw lines as turns ==")
-plain = fight(with_aura=False)
+plain = fight(with_plugin=False)
 lines = read(plain)
 fought = turns(lines)
 starts = [l for l in lines if l["event"] == "turn_start"]
@@ -101,7 +101,7 @@ check("a move is its log line, less time, unit_id and role",
 end = next(l for l in lines if l["event"] == "combat_end")
 check("the result and the end state from combat_end",
       fought["result"] == end["result"] and fought["end_state"] == end["state"], fought["result"])
-check("no aura lines: no aura turns", fought["aura"] is None
+check("no analyzer lines: no analyzer turns", fought["analyzer"] is None
       and all(p["analyzer_input"] is None for t in fought["turns"] for p in t["players"].values()))
 text = show(fought)
 stray = first["p2"]["moves"][1]
@@ -110,23 +110,23 @@ check("as text: a turn per heading, the Defend sent at e1 shown without a target
       and "Defend -> e1" not in text and "refused:" in text and "wait" in text,
       text.splitlines()[3:8])
 
-print("\n== the aura turns, rebuilt by a replay ==")
-with_aura = fight(with_aura=True)
-aura_lines = [l for l in read(with_aura) if l["event"] in ("analyzer_input", "profile_update")]
-check("the same fight with the plugin on scores turns", len(aura_lines) >= 4, len(aura_lines))
+print("\n== the analyzer turns, rebuilt by a replay ==")
+with_plugin = fight(with_plugin=True)
+analyzer_lines = [l for l in read(with_plugin) if l["event"] in ("analyzer_input", "profile_update")]
+check("the same fight with the plugin on scores turns", len(analyzer_lines) >= 4, len(analyzer_lines))
 loaded, note = load(plain)
 rebuilt = [l for l in loaded if l.get("rebuilt")]
 check("a log without them gets them from a replay, and says it went exactly",
-      "every move and state as logged" in note and len(rebuilt) == len(aura_lines), note)
+      "every move and state as logged" in note and len(rebuilt) == len(analyzer_lines), note)
 check("the very lines the plugin logged in the fight itself",
-      [strip(l) for l in rebuilt] == [strip(l) for l in aura_lines])
-check("a log with them is left as it is", load(with_aura) == (read(with_aura), None))
+      [strip(l) for l in rebuilt] == [strip(l) for l in analyzer_lines])
+check("a log with them is left as it is", load(with_plugin) == (read(with_plugin), None))
 fought = turns(loaded)
 scored = [(t["turn"], u) for t in fought["turns"] for u, p in t["players"].items() if p["analyzer_input"]]
 check("as turns: each scored turn under its player, marked rebuilt",
-      fought["aura"] == "rebuilt"
+      fought["analyzer"] == "rebuilt"
       and scored == [(l["turn"], l["unit_id"]) for l in rebuilt if l["event"] == "analyzer_input"]
-      and "aura: " in show(fought), scored)
+      and "analyzer: " in show(fought), scored)
 
 # A move the replay cannot make again (a hand index nobody had): past it the
 # replay is another fight, so only the turns before it are kept.
@@ -140,7 +140,7 @@ for line in lines:
 kept, note = rebuild(lines)
 check("a replay that goes differently keeps only the turns before it",
       "differently from turn 3" in note and kept and all(l["turn"] < 3 for l in kept)
-      and [strip(l) for l in kept] == [strip(l) for l in aura_lines if l["turn"] < 3], note)
+      and [strip(l) for l in kept] == [strip(l) for l in analyzer_lines if l["turn"] < 3], note)
 lines =[l for l in read(plain) if l["event"] != "combat_start"]
 kept, note = rebuild(lines)
 check("a log with no combat_start: nothing rebuilt, and why", kept == [] and "cannot be replayed" in note, note)
@@ -150,14 +150,14 @@ out = os.path.join(tempfile.mkdtemp(), "turns.json")
 result = subprocess.run([sys.executable, "-m", "Plugins.turn_export", plain, out],
                         cwd=SERVER, capture_output=True, text=True)
 check("python -m Plugins.turn_export <log> prints the turns and writes them",
-      result.returncode == 0 and "Turn 1" in result.stdout and "aura turns: rebuilt" in result.stdout
+      result.returncode == 0 and "Turn 1" in result.stdout and "analyzer turns: rebuilt" in result.stdout
       and json.load(open(out, encoding="utf-8")) == json.loads(json.dumps(turns(load(plain)[0]))),
       result.stdout[-300:] + result.stderr)
 folder = tempfile.mkdtemp()
 written = export(plain, folder)
 check("history_export writes the rebuilt turns for a log without them",
       sorted(n for _, n in written) == sorted(
-          sum(1 for l in aura_lines if l["event"] == "analyzer_input" and l["unit_id"] == u) for u in ("p1", "p2")),
+          sum(1 for l in analyzer_lines if l["event"] == "analyzer_input" and l["unit_id"] == u) for u in ("p1", "p2")),
       written)
 
 from Plugins import ca_feed

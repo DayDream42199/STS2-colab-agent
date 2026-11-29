@@ -1,7 +1,7 @@
 """The Characteristic Analyzer's arithmetic: one teammate's turn in, three
 pieces of evidence out, and the profile they update. The spec's section 3.1.1,
 steps 2-6, as plain functions on plain data, so they can be checked by hand
-and run on a recorded game as well as a live one. aura.py gathers the turns.
+and run on a recorded game as well as a live one. agent_plugin.py gathers the turns.
 
 A turn (step 1, Behavioral History) is a dict:
     energy      E_total: all the energy the player had this turn

@@ -11,7 +11,7 @@ which history_export.py writes. Each teammate gets a fresh CA profile,
 log), reset every run. Printed per turn: CA's profile; ours worked out again
 at CA's beta, which should be the same numbers; and ours as the fight logged
 it, at whatever analyzer.BETA was then (8 before 2026-10-31, 20 since).
-ca_plot.py draws CA's profile as charts. A log written without the aura
+ca_plot.py draws CA's profile as charts. A log written without the agent
 plugin has its turns rebuilt by a replay first (history_export.load); then
 there is no "as logged".
 """

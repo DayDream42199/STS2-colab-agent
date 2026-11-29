@@ -11,8 +11,8 @@ as in the game - anyone acts whenever, the round ends once every player still
 standing has ended - and every enemy attack lands on every player.
 
 Two things the real engine does not keep, added here from each action's results:
-  - each turn's analyzer input, gathered by the aura plugin's own hooks
-    (Server/Plugins/aura.py), so the profiles get exactly what a real game logs;
+  - each turn's analyzer input, gathered by the agent plugin's own hooks
+    (Server/Plugins/agent_plugin.py), so the profiles get exactly what a real game logs;
   - the numbers the rewards read (engine.new_stats): who put the Vulnerable and
     Weak on each enemy (stacks per player), the agent's debuffs and the Block it
     gave, teammates' hits on its Vulnerable and the HP they took off because of
@@ -46,7 +46,7 @@ from GameEngine.Effects.StatusEffects.vulnerable import Vulnerable              
 from GameEngine.Registry.card_registry import create_card, generatable_card_ids    # noqa: E402
 from GameEngine.Registry.unit_registry import create_ally, create_enemy            # noqa: E402
 from GameEngine.Resolution.resolver import Resolver                                # noqa: E402
-from Plugins.aura import create_plugin as _create_aura, _incoming                  # noqa: E402
+from Plugins.agent_plugin import create_plugin as _create_agent_plugin, _incoming                  # noqa: E402
 from Plugins.card_groups import card_info, describe_card, _flat, _play_in_sandbox  # noqa: E402
 
 from .cards import KEYWORDS                                                        # noqa: E402
@@ -397,7 +397,7 @@ def _statuses(unit):
 
 
 def _history(ended):
-    """aura's turn as it ended -> the record analyzer.to_history reads."""
+    """The agent plugin's turn as it ended -> the record analyzer.to_history reads."""
     card = lambda v: [v["cost"], v["dmg"], v["block"], set(v["groups"])]
     return {"E_total": ended["energy"], "used": [card(v) for v in ended["used"]],
             "leftover": [card(v) for v in ended["hand"]], "opp": [card(v) for v in ended["opp"]],
@@ -429,9 +429,9 @@ class RealCombat:
         self.total_enemy_max_hp = 0
         self._hp = [a.current_hp for a in self.allies]
         self._alive = [a.is_alive() for a in self.allies]
-        self._aura = _create_aura()
-        self._shim = SimpleNamespace(combat=combat)           # all aura's gathering hooks read
-        self._aura.on_turn_start(self._shim)
+        self._agent_plugin = _create_agent_plugin()
+        self._shim = SimpleNamespace(combat=combat)           # all the agent plugin's gathering hooks read
+        self._agent_plugin.on_turn_start(self._shim)
         self._view_version = None
         self._ending = False
         self._sync()
@@ -537,7 +537,7 @@ class RealCombat:
                   "block": c.hand_blocks(ally)[h], "energy": ally.energy}
         before, standing = self._before_action(), [a.is_alive() for a in self.allies]
         results = c.play_card(ally, h, target=target)
-        self._aura.on_action(self._shim, dict(played, results=results))
+        self._agent_plugin.on_action(self._shim, dict(played, results=results))
         self._note(results, before)
         self._sync()
         if [a.is_alive() for a in self.allies] != standing:   # a knockout (Bloodletting at low HP) can
@@ -569,7 +569,7 @@ class RealCombat:
             index = PendingChoice.STOP if ask.can_stop else 0
         before = self._before_action()
         results = self.combat.answer_choice(ally, index)
-        self._aura.on_action(self._shim, {"action": "choose", "unit_id": ally.unit_id, "option_index": index})
+        self._agent_plugin.on_action(self._shim, {"action": "choose", "unit_id": ally.unit_id, "option_index": index})
         self._note(results, before)
         self._sync()
         if seat == 0:
@@ -580,7 +580,7 @@ class RealCombat:
     def end_turn(self, seat):
         ally = self.allies[seat]
         self.combat.end_turn(ally)
-        self._aura.on_turn_ended(self._shim, ally.unit_id)
+        self._agent_plugin.on_turn_ended(self._shim, ally.unit_id)
         self._sync()
         self._maybe_end_round()
 
@@ -664,14 +664,14 @@ class RealCombat:
         self._before_enemy_turn()
         self.finished_histories = {}
         for seat, ally in enumerate(self.allies):
-            turn = self._aura.turns.get(ally.unit_id)
+            turn = self._agent_plugin.turns.get(ally.unit_id)
             if turn is not None and turn.ended is not None and turn.alive_at_start:
                 self.finished_histories[seat] = _history(turn.ended)
         c.end_player_turn()
         self.stats["rounds"] += 1
         self.agent_block = [0] * N_PLAYERS
         if not c.is_over():
-            self._aura.on_turn_start(self._shim)
+            self._agent_plugin.on_turn_start(self._shim)
         self._sync()
 
     def _before_enemy_turn(self):

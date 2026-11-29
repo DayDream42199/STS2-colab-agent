@@ -35,7 +35,7 @@ the seed and the recorded actions and checks every turn's state and the end
 against the log. It needs the same cards, enemies and decks as when it was
 recorded; a different deck is reported first. replay() can also run with a
 plugin and a MemoryLog, to see what that plugin would have logged
-(Plugins/history_export.py rebuilds the aura plugin's turns that way).
+(Plugins/history_export.py rebuilds the agent plugin's turns that way).
 """
 import datetime
 import json

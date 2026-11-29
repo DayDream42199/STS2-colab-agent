@@ -27,10 +27,22 @@ Old weighted reward:
     python train.py --reward-mode weighted --reward-config reward_weights.json
 
 TensorBoard:  tensorboard --logdir runs        (every run also writes <out>/progress.csv)
+
+Pausing, stopping and carrying on:
+    a file named PAUSE in <out>, or in the folder above it (runs/PAUSE pauses every run there), freezes training within a
+    few seconds, with next to no CPU, until it is deleted. Ctrl+C stops it and saves where it was (it also saves every
+    LATEST_EVERY steps, so a closed window or a restart loses little); the same command with --continue carries on from
+    there up to --timesteps in all. --low-priority leaves the CPU to everything else first.
 """
 import argparse
+import ctypes
+import glob
 import json
 import os
+import re
+import shutil
+import signal
+import time
 from dataclasses import asdict
 
 import numpy as np
@@ -47,20 +59,34 @@ from collab_agent.model import CardReaderExtractor
 from collab_agent.pair_policy import PairExtractor, PairPolicy
 
 NETWORKS = ("flat", "pair")
+LATEST_EVERY = 50_000     # steps between the saves --continue carries on from (overwritten each time)
 
 
 class TrainingCallback(BaseCallback):
-    """Tells the envs the current timestep (CTime) and logs every reward part per fight."""
+    """Tells the envs the current timestep (CTime) and logs every reward part per fight. While any of `pause_files`
+    exists, it waits (see the module docstring)."""
 
-    def __init__(self):
+    def __init__(self, pause_files=()):
         super().__init__()
         self.buf = []
         self.max_abs = 0.0
+        self.pause_files = tuple(pause_files)
 
     def _on_rollout_start(self):
         self.training_env.env_method("set_ctime", self.num_timesteps)
 
+    def _wait_while_paused(self):
+        held = [p for p in self.pause_files if os.path.exists(p)]
+        if not held:
+            return
+        print(f"paused at {self.num_timesteps:,} steps: delete {held[0]} to carry on", flush=True)
+        t0 = time.time()
+        while any(os.path.exists(p) for p in self.pause_files):
+            time.sleep(2)
+        print(f"carrying on after {(time.time() - t0) / 60:.1f} minutes paused", flush=True)
+
     def _on_step(self):
+        self._wait_while_paused()
         for info in self.locals["infos"]:
             if "episode_summary" in info:
                 self.buf.append(info["episode_summary"])
@@ -85,8 +111,62 @@ class TrainingCallback(BaseCallback):
         self.buf = []
 
 
-def make_env(cfg, seed):
+class LatestSave(BaseCallback):
+    """Every LATEST_EVERY steps, the model and its reward scaling in <out>/latest_*, which --continue carries on from."""
+
+    def __init__(self, out, every=LATEST_EVERY):
+        super().__init__()
+        self.out, self.every, self.last = out, every, None
+
+    def _on_training_start(self):
+        self.last = self.num_timesteps
+
+    def _on_step(self):
+        if self.num_timesteps - self.last >= self.every:
+            save_latest(self.model, self.out)
+            self.last = self.num_timesteps
+        return True
+
+
+def save_latest(model, out):
+    """The model and its VecNormalize in <out>/latest_model.zip and latest_vecnormalize.pkl, written whole or not at all."""
+    model.save(os.path.join(out, "latest_model_tmp"))
+    model.get_vec_normalize_env().save(os.path.join(out, "latest_vecnormalize_tmp.pkl"))
+    os.replace(os.path.join(out, "latest_model_tmp.zip"), os.path.join(out, "latest_model.zip"))
+    os.replace(os.path.join(out, "latest_vecnormalize_tmp.pkl"), os.path.join(out, "latest_vecnormalize.pkl"))
+    with open(os.path.join(out, "latest.json"), "w") as f:
+        json.dump(dict(steps=int(model.num_timesteps), time=time.strftime("%Y-%m-%d %H:%M:%S")), f)
+
+
+def newest_save(out):
+    """(model .zip, VecNormalize .pkl, steps) of the furthest save in <out>: latest_* or a checkpoint. None if there is none."""
+    found = []
+    if os.path.exists(os.path.join(out, "latest_model.zip")) and os.path.exists(os.path.join(out, "latest.json")):
+        with open(os.path.join(out, "latest.json")) as f:
+            found.append((os.path.join(out, "latest_model.zip"), os.path.join(out, "latest_vecnormalize.pkl"), json.load(f)["steps"]))
+    for path in glob.glob(os.path.join(out, "checkpoints", "collab_*_steps.zip")):
+        steps = int(re.search(r"collab_(\d+)_steps", path).group(1))
+        norm = os.path.join(out, "checkpoints", f"collab_vecnormalize_{steps}_steps.pkl")
+        if os.path.exists(norm):
+            found.append((path, norm, steps))
+    return max(found, key=lambda x: x[2]) if found else None
+
+
+def lower_priority():
+    """This process and the env processes it starts after this run below normal priority."""
+    if os.name == "nt":
+        k32 = ctypes.windll.kernel32
+        k32.GetCurrentProcess.restype = ctypes.c_void_p
+        k32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x4000)     # BELOW_NORMAL_PRIORITY_CLASS, inherited
+    else:
+        os.nice(10)
+
+
+def make_env(cfg, seed, own_process=False):
     def _init():
+        if own_process:                        # an env process: Ctrl+C is for the trainer, which closes it after saving
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
         return CollabEnv(cfg, seed=seed)
     return _init
 
@@ -189,19 +269,48 @@ def build_config(penalty=(45, 15, 25, 15, 5), turn=(6, 10, 0.35), scoring="basel
                      enemy_statuses=enemy_statuses, **real)
 
 
-def train(cfg, timesteps, out, n_envs=8, seed=0, subproc=False, resume=None, verbose=1):
+def train(cfg, timesteps, out, n_envs=8, seed=0, subproc=False, resume=None, verbose=1, carry_on=False, low_priority=False):
+    """carry_on (--continue): carry on the run in `out` from its furthest save (newest_save), with its reward scaling, up to
+    `timesteps` in all. Its config must be this one. Returns the final model's path, or None when stopped with Ctrl+C."""
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "config.json"), "w") as f:
-        json.dump(asdict(cfg), f, indent=2)
+    if low_priority:
+        lower_priority()
+    saved = None
+    if carry_on:
+        if resume:
+            raise ValueError("--continue carries on from the run's own saves: it cannot take --resume too")
+        saved = newest_save(out)
+        if saved is None:
+            raise ValueError(f"--continue: {out} has no save to carry on from (latest_model.zip or a checkpoint)")
+        with open(os.path.join(out, "config.json")) as f:
+            before = json.load(f)
+        now = json.loads(json.dumps(asdict(cfg)))
+        if before != now:
+            differ = sorted(k for k in set(before) | set(now) if before.get(k) != now.get(k))
+            raise ValueError(f"--continue needs the run's own settings; these differ from {out}/config.json: {differ}")
+        if saved[2] >= timesteps:
+            print(f"{out} is already at {saved[2]:,} of {timesteps:,} steps")
+    else:
+        with open(os.path.join(out, "config.json"), "w") as f:
+            json.dump(asdict(cfg), f, indent=2)
 
     vec_cls = SubprocVecEnv if subproc else DummyVecEnv
-    venv = vec_cls([make_env(cfg, seed * 1000 + i) for i in range(n_envs)])
+    part = len(glob.glob(os.path.join(out, "progress_part*.csv"))) + 1 if carry_on else 0
+    # a carried-on run's envs start from other seeds, so it doesn't play its first fights again
+    venv = vec_cls([make_env(cfg, seed * 1000 + i + 7919 * part, own_process=subproc) for i in range(n_envs)])
     venv = VecMonitor(venv)
     # reward normalization helps PPO; observations are already normalized (norm_obs=False)
-    venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=0.995)
+    if saved:
+        venv = VecNormalize.load(saved[1], venv)
+        venv.training, venv.norm_reward = True, True
+    else:
+        venv = VecNormalize(venv, norm_obs=False, norm_reward=True, gamma=0.995)
 
     # Every number logged goes to <out>/progress.csv, and to TensorBoard when it is installed
-    # (Stable-Baselines3 refuses to start if TensorBoard is asked for and missing).
+    # (Stable-Baselines3 refuses to start if TensorBoard is asked for and missing). Carrying on keeps the earlier
+    # log as progress_part<k>.csv, since SB3 starts progress.csv afresh.
+    if carry_on and os.path.exists(os.path.join(out, "progress.csv")):
+        shutil.move(os.path.join(out, "progress.csv"), os.path.join(out, f"progress_part{part}.csv"))
     formats = (["stdout"] if verbose else []) + ["csv"]
     try:
         import tensorboard  # noqa: F401
@@ -210,7 +319,10 @@ def train(cfg, timesteps, out, n_envs=8, seed=0, subproc=False, resume=None, ver
         print(f"tensorboard is not installed: logging to {os.path.join(out, 'progress.csv')} only "
               "(pip install tensorboard for the graphs)")
 
-    if resume:
+    if saved:
+        model = MaskablePPO.load(saved[0], env=venv)
+        print(f"carrying on from {saved[0]} at {model.num_timesteps:,} of {timesteps:,} steps")
+    elif resume:
         model = MaskablePPO.load(resume, env=venv)
     else:
         policy, policy_kwargs = (PairPolicy, dict(features_extractor_class=PairExtractor)) if cfg.network == "pair" else (
@@ -224,15 +336,33 @@ def train(cfg, timesteps, out, n_envs=8, seed=0, subproc=False, resume=None, ver
         )
     model.set_logger(configure(out, formats))
 
+    pause = (os.path.join(out, "PAUSE"), os.path.join(os.path.dirname(os.path.abspath(out)), "PAUSE"))
     callbacks = [
-        TrainingCallback(),
+        TrainingCallback(pause),
         CheckpointCallback(save_freq=max(1, 200_000 // n_envs), save_path=os.path.join(out, "checkpoints"),
                            name_prefix="collab", save_vecnormalize=True),
+        LatestSave(out),
     ]
-    model.learn(total_timesteps=timesteps, callback=callbacks, reset_num_timesteps=resume is None)
+    print(f"To pause: create {pause[0]} (or {pause[1]} for every run there); delete it to carry on.\n"
+          f"To stop: Ctrl+C, then the same command with --continue carries on.", flush=True)
+    # SB3 counts a carried-on run's steps on top of what it has done: ask for what is left
+    left = max(0, timesteps - model.num_timesteps) if saved else timesteps
+    try:
+        model.learn(total_timesteps=left, callback=callbacks, reset_num_timesteps=resume is None and not saved)
+    except KeyboardInterrupt:
+        save_latest(model, out)
+        print(f"\nStopped at {model.num_timesteps:,} of {timesteps:,} steps and saved in {out}. "
+              f"To carry on, run the same command with --continue.", flush=True)
+        model.logger.close()                   # lets go of progress.csv, which carrying on moves aside
+        try:
+            venv.close()
+        except Exception:
+            pass
+        return None
     path = os.path.join(out, "final_model")
     model.save(path)
     venv.save(os.path.join(out, "vecnormalize.pkl"))
+    model.logger.close()
     venv.close()
     return path + ".zip"
 
@@ -245,6 +375,11 @@ def main():
     ap.add_argument("--out", default="runs/collab_agent")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--resume", default=None, help="path to a saved model .zip to continue training")
+    ap.add_argument("--continue", dest="carry_on", action="store_true",
+                    help="carry on this --out run from its furthest save (after Ctrl+C, a closed window or a restart), "
+                         "with the same settings, up to --timesteps in all")
+    ap.add_argument("--low-priority", action="store_true",
+                    help="run below normal priority, so everything else on the computer gets the CPU first")
     ap.add_argument("--zero-profiles", action="store_true", help="ablation: hide teammate profiles")
     ap.add_argument("--engine", default="mock", choices=["mock", "real"],
                     help="mock: the stand-in engine; real: 2nd_model's engine (collab_agent/real_engine.py)")
@@ -316,8 +451,10 @@ def main():
         deck_presets=args.deck_presets.split(",") if args.deck_presets else None, pool_cards=args.pool_cards,
         card_effects=args.card_effects, enemy_statuses=args.enemy_statuses,
     )
-    path = train(cfg, args.timesteps, args.out, args.n_envs, args.seed, args.subproc, args.resume)
-    print("saved", path)
+    path = train(cfg, args.timesteps, args.out, args.n_envs, args.seed, args.subproc, args.resume,
+                 carry_on=args.carry_on, low_priority=args.low_priority)
+    if path:
+        print("saved", path)
 
 
 if __name__ == "__main__":   # needed on Windows for --subproc

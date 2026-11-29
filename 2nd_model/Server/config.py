@@ -14,7 +14,7 @@ REQUIRED_PLAYERS = 2  # raise for co-op; 1 is solo testing
 # Module under Server/Plugins/ that may reshape what each client receives and
 # watch the fight (see plugin_host.py). If the file is not there, the server
 # runs as usual and sends everyone the player format. None turns it off.
-PLUGIN = "Plugins.aura"
+PLUGIN = "Plugins.agent_plugin"
 
 # --- combat log ------------------------------------------------------
 # Every action, decision and outcome, one file per fight (combat_log.py), so

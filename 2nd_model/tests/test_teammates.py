@@ -1,7 +1,7 @@
 """The scripted teammates (Plugins/teammates.py), and the Characteristic
 Analyzer read against them: five bots of known style, every pairing, two
 seats a fight, one deck, Act 1 enemies, through the real session with the
-aura plugin. The analyzer should see each style on its own trait."""
+agent plugin. The analyzer should see each style on its own trait."""
 import random, sys
 import os
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Server"))

@@ -656,7 +656,7 @@ needs it**: with no plugin file everyone gets the player format and nothing
 else changes.
 
 **Where it lives.** `config.PLUGIN` names a module under `Server/Plugins/`
-(`"Plugins.aura"` by default; `None` turns it off). The module provides
+(`"Plugins.agent_plugin"` by default; `None` turns it off). The module provides
 `create_plugin()`, returning an object; `plugin_host.load_plugin` loads it at
 startup and `Session(plugin=...)` takes it. No file, an import error, no
 `create_plugin`, or one that raises: the server says so on its console and
@@ -703,7 +703,7 @@ chose: cards played by other cards (Havoc, Mayhem) come inside `results`.
   costs, status amounts. **Normalizing for a network (tanh, soft scales,
   one-hots) belongs to the AI's side**, not to the plugin or the server.
 
-**`Plugins/aura.py`** is the plugin `config.py` names. For now it does one
+**`Plugins/agent_plugin.py`** is the plugin `config.py` names. For now it does one
 thing: a client that identified as the agent gets a descriptor for every card
 - `hand_cards` and `deck_cards` on each player, the descriptor fields on each
 pile entry, `option_cards` on a question - built by `Plugins/card_groups.py`.
@@ -714,6 +714,11 @@ A descriptor is `id`, `upgraded`, `type`, `cost`, `target`, `keywords`,
 out of hand, the printed cost and the card's own damage and Block. Every other
 client gets the player format untouched. A new status needs a role in
 `card_groups.STATUS_ROLES`, or `tests/test_card_groups.py` fails.
+
+The agent's state also carries what players see on the table but the plain state
+leaves out: `turn`, each player's `covering` (whom their Intercept covers) and
+each enemy's `blowing` (a Waterfall Giant brought down, about to blow).
+`CollabAgentTraining/agent_client.py` is the agent's networked client.
 
 The agent also gets its actions as one fixed menu (`Plugins/action_space.py`),
 with every state and every `ready_changed`: `action_mask`, 113 numbers, 1
@@ -801,7 +806,7 @@ they made them, each its log line less `time`, `unit_id` and `role`, with its
 `seq` showing how the players' moves fell together. It prints the fight a
 turn at a time ("Bash -> e1  8 to e1 (79 HP left), vulnerable 2 on e1") and
 writes the whole of it to `<log>_turns.json`. Each player's turn also holds
-the aura plugin's `analyzer_input` and `profile_update` for it. A log written
+the agent plugin's `analyzer_input` and `profile_update` for it. A log written
 without the plugin gets them rebuilt (`history_export.load` / `rebuild`):
 `combat_log.replay` now takes a `plugin` and a `log` (`MemoryLog`, lines kept
 in a list), so the fight is played again from its seed with the plugin on.
