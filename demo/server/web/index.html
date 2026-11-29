@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STS2 Co-op Playtest</title>
+<style>
+:root {
+  --bg: #e9ece8; --panel: #fbfbf7; --sunk: #f1f3ee; --ink: #1c2320; --muted: #5a6761; --line: #d3d9d3;
+  --accent: #1c6b58; --on-accent: #ffffff; --accent-soft: #d8ebe4;
+  --danger: #b1342a; --danger-soft: #f6e0dc; --safe: #2a7648; --safe-soft: #dfefe4;
+  --block: #2a659f; --energy: #a96f12; --bar: #3c8a62; --bar-low: #c8552f; --bar-back: #dde2dc;
+  --attack: #bf4a30; --skill: #2f6cab; --power: #9d6a13; --other: #69737b;
+  --ai: #6a4fb3; --ai-soft: #e9e3f7; --trait: #1c6b58;
+  --new: #fbf1cf; --shadow: 0 1px 2px rgba(20, 30, 25, .12);
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #121715; --panel: #1c2421; --sunk: #161d1a; --ink: #e8ede9; --muted: #9daba4; --line: #33403a;
+  --accent: #52c4a6; --on-accent: #0a1512; --accent-soft: #1e3b33;
+  --danger: #f08072; --danger-soft: #3f2320; --safe: #68c78e; --safe-soft: #1d3527;
+  --block: #79aee8; --energy: #e6b65a; --bar: #52a97e; --bar-low: #e0754f; --bar-back: #2c3733;
+  --attack: #e8826a; --skill: #79aee8; --power: #e6b65a; --other: #a0a9b2;
+  --ai: #b39cf0; --ai-soft: #2c2541; --trait: #52c4a6;
+  --new: #3a3518; --shadow: 0 1px 2px rgba(0, 0, 0, .5); color-scheme: dark;
+} }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.4 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+input { font: inherit; color: inherit; }
+kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; padding: 2px 5px; border: 1px solid currentColor; border-radius: 4px; opacity: .65; }
+#app { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: relative; }
+
+header { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+#where { font-weight: 650; font-size: 15px; }
+#where span { color: var(--muted); font-weight: 500; margin-left: 8px; }
+#who { margin-left: auto; color: var(--muted); }
+.quiet { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 4px 11px; color: var(--muted); }
+.quiet:hover { color: var(--ink); border-color: var(--muted); }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 24vw); min-height: 0; }
+#board { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; min-height: 0; overflow: auto; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
+.row > * { flex: 1 1 210px; min-width: 0; }
+.unit { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; box-shadow: var(--shadow); text-align: left; position: relative; display: block; width: 100%; }
+.unit.gone { opacity: .5; }
+.unit.you { border-color: var(--accent); border-width: 2px; padding: 8px 11px; }
+.unit.ai { border-color: var(--ai); }
+.unit.aim { outline: 3px solid var(--accent); outline-offset: 1px; background: var(--accent-soft); cursor: pointer; }
+.top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.name { font-weight: 650; font-size: 15px; }
+.role { font-size: 11px; font-weight: 650; padding: 0 6px; border-radius: 5px; background: var(--sunk); color: var(--muted); border: 1px solid var(--line); }
+.role.ai { background: var(--ai-soft); color: var(--ai); border-color: transparent; }
+.tag { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.tag.pass { color: var(--accent); font-weight: 650; }
+.hp { display: flex; align-items: center; gap: 8px; margin: 5px 0 4px; }
+.track { flex: 1; height: 9px; background: var(--bar-back); border-radius: 5px; overflow: hidden; }
+.fill { height: 100%; background: var(--bar); border-radius: 5px; }
+.fill.low { background: var(--bar-low); }
+.hpnum { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.delta { font-weight: 700; font-size: 13px; margin-left: 2px; }
+.delta.down { color: var(--danger); } .delta.up { color: var(--safe); }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.blockv { color: var(--block); font-weight: 650; }
+.pips { display: inline-flex; gap: 3px; vertical-align: -1px; margin-left: 3px; }
+.pip { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--energy); }
+.pip.on { background: var(--energy); }
+.danger { font-weight: 650; padding: 1px 8px; border-radius: 10px; font-size: 13px; }
+.danger.bad { color: var(--danger); background: var(--danger-soft); }
+.danger.fine { color: var(--safe); background: var(--safe-soft); }
+.chips { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 5px; }
+.chip { font-size: 12px; padding: 0 6px; border-radius: 5px; background: var(--sunk); border: 1px solid var(--line); color: var(--muted); }
+.minis { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; }
+.minis .label { font-size: 11px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.mini { display: grid; grid-template-columns: 1.1em auto minmax(0, 1fr); align-items: baseline; gap: 2px 7px; font-size: 12.5px; line-height: 1.3;
+  padding: 3px 7px 3px 6px; border-radius: 5px; background: var(--sunk); border-left: 3px solid var(--tone, var(--other)); }
+.mini.attack { --tone: var(--attack); } .mini.skill { --tone: var(--skill); } .mini.power { --tone: var(--power); }
+.mcost { font-weight: 750; color: var(--energy); text-align: center; }
+.mname { font-weight: 650; white-space: nowrap; }
+.mtext { color: var(--muted); }
+.next { margin-top: 5px; font-size: 14px; color: var(--muted); }
+.next.hit { color: var(--danger); font-weight: 600; }
+.warn { margin-top: 5px; padding: 3px 8px; border-radius: 6px; background: var(--danger-soft); color: var(--danger); font-weight: 650; font-size: 13px; }
+.letter { position: absolute; right: 8px; top: 8px; }
+
+aside { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 1px solid var(--line); }
+aside h2 { margin: 0; padding: 9px 14px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--line); }
+#profiles { border-bottom: 1px solid var(--line); max-height: 58%; overflow-y: auto; }
+#profiles .about { margin: 8px 14px 2px; font-size: 12px; color: var(--muted); }
+.prof { padding: 6px 14px 8px; }
+.prof + .prof { border-top: 1px dashed var(--line); }
+.prof .pname { font-weight: 650; margin-bottom: 4px; display: flex; gap: 6px; align-items: baseline; }
+.trait { display: grid; grid-template-columns: 16px minmax(0, 1fr) 84px 62px; gap: 6px; align-items: center; font-size: 12px; margin: 3px 0; }
+.trait b { color: var(--muted); }
+.scale { position: relative; height: 10px; background: var(--bar-back); border-radius: 5px; }
+.scale::after { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--muted); opacity: .6; }
+.scale i { position: absolute; top: 0; bottom: 0; background: var(--trait); border-radius: 5px; }
+.tv { font-variant-numeric: tabular-nums; text-align: right; }
+.tv small { color: var(--muted); font-size: 10.5px; }
+.spark { width: 62px; height: 22px; }
+.spark path { fill: none; stroke: var(--trait); stroke-width: 1.6; }
+.spark line { stroke: var(--line); stroke-width: 1; }
+#feedbox { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#feed { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 10px; font-size: 13px; }
+#feed div { padding: 2px 6px; border-radius: 4px; }
+#feed .new { background: var(--new); }
+#feed .round { margin-top: 8px; font-weight: 650; color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; border-radius: 0; }
+#feed .fight { margin-top: 8px; font-weight: 700; }
+#feed .enemy { color: var(--danger); font-weight: 600; }
+#feed .ai { color: var(--ai); }
+
+#tray { background: var(--panel); border-top: 1px solid var(--line); padding: 8px 16px 12px; }
+#bar { display: flex; align-items: center; gap: 10px; min-height: 36px; margin-bottom: 8px; flex-wrap: wrap; }
+#hint { flex: 1; min-width: 200px; font-weight: 550; }
+#hint.aiming { color: var(--accent); }
+#hint.warnhint { color: var(--danger); }
+.act { border-radius: 8px; padding: 6px 14px; font-weight: 600; border: 1px solid var(--line); background: var(--sunk); display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.act:hover:not(:disabled) { border-color: var(--accent); }
+.act.main { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.act:disabled { opacity: .45; }
+#hand { display: flex; gap: 8px; flex-wrap: wrap; }
+.card { flex: 0 1 158px; min-width: 128px; min-height: 124px; text-align: left; padding: 7px 9px 6px 12px; border-radius: 9px; background: var(--sunk); border: 1px solid var(--line); box-shadow: var(--shadow); position: relative; display: flex; flex-direction: column; overflow: hidden; }
+.card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--tone); }
+.card.attack { --tone: var(--attack); } .card.skill { --tone: var(--skill); } .card.power { --tone: var(--power); }
+.card.status, .card.curse { --tone: var(--other); }
+.card:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); }
+.card:disabled { opacity: .5; }
+.card.picked { outline: 3px solid var(--accent); outline-offset: 1px; }
+.card .head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.cost { min-width: 21px; height: 21px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--energy); color: var(--panel); font-weight: 750; font-size: 12px; padding: 0 3px; }
+.cname { font-weight: 650; line-height: 1.15; }
+.ctext { font-size: 12.5px; line-height: 1.3; flex: 1; }
+.cfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 11px; color: var(--muted); text-transform: capitalize; }
+.cfoot .team { color: var(--accent); font-weight: 650; text-transform: none; }
+
+#over { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg) 80%, transparent); }
+#over[hidden] { display: none; }
+#box { background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 20px 24px; width: min(560px, 100%); max-height: 88vh; overflow: auto; box-shadow: 0 12px 34px rgba(10, 20, 15, .28); }
+#box .ask { font-size: 18px; font-weight: 650; margin: 0 0 10px; }
+#box .note { color: var(--muted); margin: 0 0 12px; white-space: pre-line; }
+#box .err { color: var(--danger); font-weight: 600; margin: 8px 0 0; min-height: 1.2em; }
+#box label { display: block; font-weight: 600; margin: 10px 0 4px; }
+#box input[type=text] { width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--sunk); }
+.opts { display: flex; flex-direction: column; gap: 8px; }
+.opts .pick { text-align: left; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--sunk); }
+.opts .pick:hover { border-color: var(--accent); background: var(--accent-soft); }
+.endrow { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+table.res { width: 100%; border-collapse: collapse; margin: 6px 0 4px; font-size: 13.5px; }
+table.res th, table.res td { padding: 5px 6px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+table.res th:first-child, table.res td:first-child { text-align: left; }
+table.res th { color: var(--muted); font-weight: 600; font-size: 12px; }
+.big { font-size: 24px; font-weight: 750; margin: 0 0 4px; }
+.big.win { color: var(--safe); } .big.lose { color: var(--danger); }
+ul.lobby { margin: 6px 0 0; padding-left: 20px; }
+
+@media (max-width: 860px) {
+  html, body, #app { height: auto; }
+  #app { min-height: 100%; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+  #profiles { max-height: none; }
+  #feed { max-height: 240px; }
+  #over { position: fixed; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="where">STS2 Co-op Playtest</div>
+    <div id="who"></div>
+    <button class="quiet" id="helpBtn">Help</button>
+  </header>
+  <main>
+    <section id="board"><div id="enemies" class="row"></div><div id="players" class="row"></div></section>
+    <aside>
+      <div id="profiles"></div>
+      <div id="feedbox"><h2>What happened</h2><div id="feed" aria-live="polite"></div></div>
+    </aside>
+  </main>
+  <section id="tray">
+    <div id="bar">
+      <div id="hint"></div>
+      <button class="act" id="passBtn" disabled>Pass <kbd>W</kbd></button>
+      <button class="act main" id="endBtn" disabled>End turn <kbd>E</kbd></button>
+    </div>
+    <div id="hand"></div>
+  </section>
+  <div id="over" hidden><div id="box" role="dialog" aria-modal="true"></div></div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+let room = (params.get("room") || "").toUpperCase();
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+let pid = room ? store.get("sts2lan_" + room) : null;
+let S = null, tick = -1, picked = null, seenUntil = 0, helpOpen = false, lost = false, endArmed = false, joinError = "", busy = false;
+let lastHp = {}, deltas = {}, lastTable = "", hpFight = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+
+const HELP = `<p class="ask">How to play</p>
+  <ul>
+    <li>You and the other people play at the same time, in any order. Click a card to play it; if it could go to more than one player or enemy, click who gets it (Esc to change your mind).</li>
+    <li><b>Pass</b> lets the others move. When every person still in the turn has passed, the <b>AI partner</b> moves. If anyone plays a card after you passed, you get to move again.</li>
+    <li><b>End turn</b> when you're done for the round. The enemies attack once every player has ended their turn. Enemy attacks hit every player; Block lasts until your next turn.</li>
+    <li><b>Would lose</b> is the HP a player would lose in the next enemy attack, through their Block.</li>
+    <li>The panel on the right is what the AI partner has worked out about each teammate from the cards they play (its Characteristic Analyzer). It never sees anything you say, only how you play.</li>
+  </ul>
+  <p><b>Keys:</b> <kbd>1</kbd>-<kbd>9</kbd> cards, then the enemy's letter, <kbd>W</kbd> pass, <kbd>E</kbd> end turn, <kbd>?</kbd> this help.</p>
+  <div class="endrow"><button class="act main" id="helpClose">Back to the game</button></div>`;
+
+const TRAITS = [["A", "Aggression", "defends", "attacks"], ["S", "Scaling", "plays for now", "builds up"], ["T", "Teamwork", "for self", "for the team"]];
+
+async function poll() {
+  for (;;) {
+    if (!room) { render(); return; }
+    try {
+      const r = await fetch(`/state?room=${encodeURIComponent(room)}&pid=${encodeURIComponent(pid || "")}&since=${tick}`, {cache: "no-store"});
+      if (r.status === 403) { room = ""; joinError = "That room code isn't this game's. Check the host's window."; render(); return; }
+      if (!r.ok) throw new Error(r.status);
+      const s = await r.json();
+      lost = false;
+      if (s.tick !== tick) { tick = s.tick; take(s); }
+    } catch (e) {
+      lost = true;
+      render();
+      await new Promise(done => setTimeout(done, 1500));
+    }
+  }
+}
+
+function take(s) {
+  if (s.table) {
+    const tableNow = JSON.stringify(s.table);
+    if (tableNow !== lastTable) {
+      lastTable = tableNow;
+      if (s.heading !== hpFight) { lastHp = {}; hpFight = s.heading; }
+      const next = {};
+      deltas = {};
+      for (const u of [...s.table.enemies.map(e => ({...e, key: "e" + e.t + e.name})), ...s.table.players.map(p => ({...p, key: "p" + p.t}))]) {
+        next[u.key] = u.hp;
+        if (u.key in lastHp && lastHp[u.key] !== u.hp) deltas[u.key] = u.hp - lastHp[u.key];
+      }
+      lastHp = next;
+    }
+  }
+  if (!S && s.total) seenUntil = s.total;
+  if (S && S.prompt && (!s.prompt || s.prompt.kind !== "move")) endArmed = false;
+  S = s;
+  busy = false;
+  render();
+}
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({room, pid, ...body})});
+  return r.json();
+}
+
+async function act(move) {
+  if (!S || busy) return;
+  busy = true;
+  seenUntil = S.total;
+  picked = null;
+  endArmed = false;
+  render();
+  try { await post("/act", {move}); } catch (e) { busy = false; }
+  setTimeout(() => { if (busy) { busy = false; render(); } }, 1500);   // never stay locked if no change comes back
+}
+
+async function join() {
+  const name = ($("nameIn") || {}).value || "";
+  const code = (($("roomIn") || {}).value || room).trim().toUpperCase();
+  room = code;
+  joinError = "";
+  try {
+    const r = await post("/join", {name, pid});
+    if (!r.ok) { joinError = r.error || "Couldn't join."; return render(); }
+    pid = r.pid;
+    store.set("sts2lan_" + room, pid);
+    history.replaceState(null, "", `?room=${encodeURIComponent(room)}`);
+    tick = -1;
+    if (!polling) { polling = true; poll(); }
+  } catch (e) {
+    joinError = "Couldn't reach the game. Is the host's window still open?";
+    render();
+  }
+}
+let polling = false;
+
+const myMove = () => S && S.prompt && S.prompt.kind === "move" && !busy;
+const pips = (on, max) => `<span class="pips">${Array.from({length: Math.max(on, max)}, (_, i) => `<i class="pip ${i < on ? "on" : ""}"></i>`).join("")}</span>`;
+const bar = (u, key) => `<div class="hp"><div class="track"><div class="fill ${u.hp / u.max_hp < .34 ? "low" : ""}" style="width:${Math.max(0, 100 * u.hp / u.max_hp)}%"></div></div>
+  <span class="hpnum">${u.hp}/${u.max_hp}${deltas[key] ? `<span class="delta ${deltas[key] < 0 ? "down" : "up"}"> ${deltas[key] > 0 ? "+" : "−"}${Math.abs(deltas[key])}</span>` : ""}</span></div>`;
+const chips = list => list.length ? `<div class="chips">${list.map(x => `<span class="chip">${esc(x)}</span>`).join("")}</div>` : "";
+const roleTag = p => p.role === "ai" ? `<span class="role ai">AI</span>` : p.role === "bot" ? `<span class="role">Scripted</span>` : p.you ? `<span class="role">You</span>` : "";
+
+function aims() {
+  if (picked === null || !S.table.hand[picked]) return new Map();
+  return new Map(S.table.hand[picked].moves.map(m => [m.t, m]));
+}
+
+function renderBoard() {
+  const t = S && S.table;
+  if (!t) { $("enemies").innerHTML = ""; $("players").innerHTML = ""; $("hand").innerHTML = ""; return; }
+  const aim = aims();
+  $("enemies").innerHTML = t.enemies.map(e => {
+    const a = aim.get(e.t), key = "e" + e.t + e.name, tagName = a ? "button" : "div";
+    return `<${tagName} class="unit ${e.alive ? "" : "gone"} ${a ? "aim" : ""}" ${a ? `data-t="${e.t}"` : ""}>
+      ${a ? `<kbd class="letter">${esc(e.letter.toUpperCase())}</kbd>` : ""}
+      <div class="top"><span class="name">${esc(e.name)}</span>${e.block ? `<span class="tag blockv">Block ${e.block}</span>` : ""}</div>
+      ${bar(e, key)}
+      ${e.alive ? `<div class="next ${e.attacks ? "hit" : ""}">Next: ${esc(e.next)}</div>` : `<div class="next">Defeated</div>`}
+      ${e.alive && e.intangible ? `<div class="warn">Intangible: every hit on it does only 1 damage</div>` : ""}
+      ${chips(e.statuses)}
+    </${tagName}>`;
+  }).join("");
+  $("players").innerHTML = t.players.map(p => {
+    const a = aim.get(p.t), key = "p" + p.t, tagName = a ? "button" : "div";
+    const state = !p.alive ? "" : p.ended ? `<span class="tag">Ended turn</span>` : p.passed ? `<span class="tag pass">Passed</span>` : "";
+    const body = !p.alive ? `<div class="next">Knocked out</div>` : `${bar(p, key)}
+      <div class="line"><span>Block <span class="blockv">${p.block}</span></span><span>Energy ${p.energy}/${p.max_energy}${pips(p.energy, p.max_energy)}</span>
+      <span class="danger ${p.danger ? "bad" : "fine"}">${p.danger ? `Would lose ${p.danger}` : "Safe"}</span></div>
+      ${chips(p.statuses)}
+      ${p.you ? "" : `<div class="minis"><span class="label">Hand</span>${p.hand.length ? p.hand.map(c => `<div class="mini ${esc(c.type)}"><span class="mcost">${esc(c.cost)}</span><span class="mname">${esc(c.name)}</span><span class="mtext">${esc(c.text)}</span></div>`).join("") : `<span class="mtext">Empty</span>`}</div>`}`;
+    return `<${tagName} class="unit ${p.you ? "you" : ""} ${p.role === "ai" ? "ai" : ""} ${p.alive ? "" : "gone"} ${a ? "aim" : ""}" ${a ? `data-t="${p.t}"` : ""}>
+      <div class="top"><span class="name">${esc(p.name)}</span>${roleTag(p)}${state}</div>
+      ${body}
+    </${tagName}>`;
+  }).join("");
+  const live = myMove();
+  const standing = t.enemies.filter(e => e.alive), allFaded = standing.length > 0 && standing.every(e => e.intangible);
+  $("hand").innerHTML = t.hand.map((c, i) => {
+    const team = c.moves.some(m => m.t >= 1 && m.t <= 3);
+    return `<button class="card ${esc(c.type)} ${picked === i ? "picked" : ""}" data-card="${i}" ${live && c.moves.length ? "" : "disabled"}>
+      <div class="head"><span class="cost">${esc(c.cost)}</span><span class="cname">${esc(c.name)}</span></div>
+      <div class="ctext">${esc(c.text)}</div>
+      ${allFaded && c.type === "attack" ? `<div class="warn">Intangible: 1 damage a hit now</div>` : ""}
+      <div class="cfoot"><span>${esc(c.type)}${team ? ` · <span class="team">for a teammate</span>` : ""}</span>${i < 9 ? `<kbd>${i + 1}</kbd>` : ""}</div>
+    </button>`;
+  }).join("");
+}
+
+function renderBar() {
+  const hint = $("hint"), q = S && S.prompt;
+  hint.className = "";
+  const playable = S && S.table && S.table.hand.some(c => c.moves.length);
+  if (!S || !S.table || S.phase !== "fight") {
+    hint.textContent = "";
+  } else if (busy) {
+    hint.textContent = "...";
+  } else if (!q || q.kind !== "move") {
+    hint.textContent = S.status || "";
+  } else if (picked !== null) {
+    hint.className = "aiming";
+    hint.textContent = `Who gets ${S.table.hand[picked].name}? Click them, or press Esc.`;
+  } else if (endArmed) {
+    hint.className = "warnhint";
+    hint.textContent = "You can still play a card. Click End turn again to end anyway.";
+  } else if (q.passed) {
+    hint.textContent = `You passed. ${S.status || "Waiting for the others."} You can still play a card.`;
+  } else {
+    const others = S.others_passed && S.others_passed.length ? ` ${S.others_passed.join(" and ")} passed.` : "";
+    hint.textContent = (q.can_pass ? "Your move. Play cards, Pass to let the others move, or End turn." : "Your move. Nobody is left to pass to: play cards or End turn.") + others;
+  }
+  const pass = $("passBtn");
+  if (myMove() && q.passed) { pass.disabled = false; pass.innerHTML = "Take back pass"; }
+  else { pass.disabled = !(myMove() && q.can_pass); pass.innerHTML = "Pass <kbd>W</kbd>"; }
+  $("endBtn").disabled = !myMove();
+  void playable;
+}
+
+function renderProfiles() {
+  const el = $("profiles");
+  if (!S || !S.show_profiles || !S.profiles || !S.profiles.length || S.phase === "lobby") { el.innerHTML = ""; el.hidden = true; return; }
+  el.hidden = false;
+  const spark = (hist, k) => {
+    if (hist.length < 2) return `<svg class="spark" viewBox="0 0 62 22"><line x1="0" y1="11" x2="62" y2="11"/></svg>`;
+    const pts = hist.map((h, i) => `${(62 * i / (hist.length - 1)).toFixed(1)},${(11 - 10 * h[k]).toFixed(1)}`);
+    return `<svg class="spark" viewBox="0 0 62 22"><line x1="0" y1="11" x2="62" y2="11"/><path d="M${pts.join("L")}"/></svg>`;
+  };
+  el.innerHTML = `<h2>The AI partner's read on its teammates</h2>
+    <p class="about">Worked out by the Characteristic Analyzer from each turn's cards: −1 to +1, c is how sure it is, the line is the whole session.<br>
+      <b>A</b> defends ↔ attacks · <b>S</b> plays for now ↔ builds up · <b>T</b> for self ↔ for the team</p>` +
+    S.profiles.map(p => `<div class="prof"><div class="pname">${esc(p.name)}${p.role === "bot" ? `<span class="role">Scripted</span>` : ""}${S.me && p.name === S.me.name ? `<span class="role">You</span>` : ""}</div>
+      ${TRAITS.map(([k, label, lo, hi], i) => {
+        const v = p.now[i], c = p.now[3 + i];
+        const left = v < 0 ? 50 + 50 * v : 50, width = 50 * Math.abs(v);
+        return `<div class="trait" title="${esc(label)}: ${esc(lo)} (−1) to ${esc(hi)} (+1)"><b>${k}</b>
+          <div class="scale"><i style="left:${left}%;width:${width}%;opacity:${(0.35 + 0.65 * Math.min(1, c)).toFixed(2)}"></i></div>
+          <span class="tv">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)} <small>c ${c.toFixed(2)}</small></span>${spark(p.hist, i)}</div>`;
+      }).join("")}</div>`).join("");
+}
+
+function renderFeed() {
+  const feed = $("feed");
+  if (!S) { feed.innerHTML = ""; return; }
+  const first = S.total - S.lines.length;
+  feed.innerHTML = S.lines.map(([line, kind], i) => {
+    const ai = !kind && line.startsWith("AI Partner") ? "ai" : "";
+    return `<div class="${kind} ${ai} ${first + i >= seenUntil && !kind ? "new" : ""}">${esc(line.replace(/^=+\s*|\s*=+$/g, ""))}</div>`;
+  }).join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function joinHtml() {
+  return `<p class="ask">Join the co-op playtest</p>
+    <p class="note">You'll play Slay the Spire 2 fights together with an AI partner. The host's window shows the room code.</p>
+    ${params.get("room") && room ? "" : `<label for="roomIn">Room code</label><input type="text" id="roomIn" maxlength="6" autocomplete="off" value="${esc(room)}">`}
+    <label for="nameIn">Your name (or a nickname)</label><input type="text" id="nameIn" maxlength="20" autocomplete="off">
+    <p class="err">${esc(joinError)}</p>
+    <div class="endrow"><button class="act main" id="joinBtn">Join</button></div>`;
+}
+
+function resultHtml() {
+  const r = S.result;
+  const rows = r.players.map(p => `<tr><td>${esc(p.name)}</td><td>${p.alive ? `${p.hp}/${p.max_hp}` : "knocked out"}</td><td>${p.damage}</td><td>${p.cards}</td></tr>`).join("");
+  const readyNames = S.ready || [], mine = S.me && readyNames.includes(S.me.name);
+  return `<p class="big ${r.win ? "win" : "lose"}">${r.win ? "The team won!" : "The team lost."}</p>
+    <p class="note">Fight ${r.n} of ${r.of}, ${r.rounds} round${r.rounds === 1 ? "" : "s"}.</p>
+    <table class="res"><tr><th>Player</th><th>HP left</th><th>Damage</th><th>Cards</th></tr>${rows}</table>
+    ${r.last ? `<p class="note">That was the last fight. Thanks for playing! You can close this tab.</p>` :
+      `<p class="note">${readyNames.length ? `Ready: ${esc(readyNames.join(", "))}. ` : ""}The next fight starts when everyone is ready.</p>
+       <div class="endrow"><button class="act main" id="readyBtn" ${mine ? "disabled" : ""}>${mine ? "Waiting for the others" : "Next fight"}</button></div>`}`;
+}
+
+function renderOver() {
+  const over = $("over"), box = $("box");
+  let html = "";
+  if (!room || !pid || (S && !S.me && S.phase !== undefined)) {
+    html = joinHtml();
+  } else if (lost) {
+    html = `<p class="ask">Lost touch with the game</p><p class="note">Trying again... If the host closed their window, the game has stopped.</p>`;
+  } else if (helpOpen) {
+    html = HELP;
+  } else if (!S) {
+    html = `<p class="ask">Connecting...</p>`;
+  } else if (S.phase === "lobby") {
+    html = `<p class="ask">Waiting for players</p><p class="note">${S.joined.length} of ${S.need} joined${S.agent_here ? ", and the AI Partner" : "; the AI Partner hasn't connected yet"}. The game starts when everyone is here.</p>
+      <ul class="lobby">${S.joined.map(n => `<li>${esc(n)}</li>`).join("")}</ul><p class="note">Room code: <b>${esc(S.room)}</b></p>`;
+  } else if (S.phase === "fight" && !S.table) {
+    html = `<p class="ask">Getting the fight ready...</p>`;
+  } else if (S.prompt && S.prompt.kind === "pick") {
+    const q = S.prompt;
+    html = `<p class="ask">${esc(q.text)}</p><div class="opts">${q.options.map(o => `<button class="pick" data-pick="${o.k}"><b>${esc(o.name)}</b>${o.text ? `: ${esc(o.text)}` : ""}</button>`).join("")}
+      ${q.can_stop ? `<button class="pick" data-pick="none">None of them</button>` : ""}</div>`;
+  } else if ((S.phase === "between" || S.phase === "done") && S.result) {
+    html = resultHtml();
+  }
+  over.hidden = !html;
+  if (html && box.dataset.shown !== html) {
+    const typed = $("nameIn") ? $("nameIn").value : null, code = $("roomIn") ? $("roomIn").value : null;
+    box.innerHTML = html;
+    box.dataset.shown = html;
+    if ($("nameIn")) { if (typed !== null) $("nameIn").value = typed; $("nameIn").focus(); }
+    if ($("roomIn") && code !== null) $("roomIn").value = code;
+  }
+  if (!html) box.dataset.shown = "";
+}
+
+function render() {
+  if (S) {
+    $("where").innerHTML = `${esc(S.heading || "STS2 Co-op Playtest")}${S.table && S.phase === "fight" ? `<span>Round ${S.table.round}</span>` : ""}`;
+    $("who").textContent = S.me ? `Playing as ${S.me.name}` : "";
+    if (picked !== null && (!myMove() || !S.table || !S.table.hand[picked])) picked = null;
+  }
+  renderBoard();
+  renderBar();
+  renderProfiles();
+  renderFeed();
+  renderOver();
+}
+
+function clickCard(i) {
+  if (!myMove() || !S.table.hand[i]) return;
+  const c = S.table.hand[i];
+  if (!c.moves.length) return;
+  if (c.moves.length === 1) return act({type: "play", h: i, t: c.moves[0].t, card: c.name});
+  picked = picked === i ? null : i;
+  render();
+}
+
+function endTurn() {
+  if (!myMove()) return;
+  const playable = S.table.hand.some(c => c.moves.length);
+  if (playable && !endArmed) { endArmed = true; return render(); }
+  act({type: "end"});
+}
+
+function passOrBack() {
+  if (!myMove()) return;
+  if (S.prompt.passed) return act({type: "unpass"});
+  if (S.prompt.can_pass) act({type: "pass"});
+}
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("button");
+  if (!el) return;
+  if (el.id === "helpBtn") { helpOpen = !helpOpen; return render(); }
+  if (el.id === "helpClose") { helpOpen = false; return render(); }
+  if (el.id === "joinBtn") return join();
+  if (el.id === "readyBtn") return act({type: "ready"});
+  if (el.id === "passBtn") return passOrBack();
+  if (el.id === "endBtn") return endTurn();
+  if (el.dataset.card !== undefined) return clickCard(Number(el.dataset.card));
+  if (el.dataset.t !== undefined && picked !== null) {
+    const c = S.table.hand[picked];
+    return act({type: "play", h: picked, t: Number(el.dataset.t), card: c.name});
+  }
+  if (el.dataset.pick !== undefined) return act({type: "pick", seq: S.prompt.seq, k: el.dataset.pick === "none" ? null : Number(el.dataset.pick)});
+});
+
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.tagName === "INPUT") { if (e.key === "Enter") join(); return; }
+  if (!S) return;
+  const key = e.key.toLowerCase();
+  if (key === "?") { helpOpen = !helpOpen; return render(); }
+  if (helpOpen) { if (key === "escape") { helpOpen = false; render(); } return; }
+  if (!myMove()) return;
+  if (key === "escape") { picked = null; endArmed = false; return render(); }
+  if (picked !== null) {
+    const enemy = S.table.enemies.find(en => en.letter === key);
+    const m = enemy && S.table.hand[picked].moves.find(mv => mv.t === enemy.t);
+    if (m) return act({type: "play", h: picked, t: m.t, card: S.table.hand[picked].name});
+  }
+  if (/^[1-9]$/.test(key)) return clickCard(Number(key) - 1);
+  if (key === "0") return clickCard(9);
+  if (key === "w") return passOrBack();
+  if (key === "e") return endTurn();
+});
+
+render();
+if (room && pid) { polling = true; poll(); }
+else if (room) { polling = true; poll(); }
+</script>
+</body>
+</html>

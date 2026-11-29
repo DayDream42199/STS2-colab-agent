@@ -1,0 +1,5 @@
+# The root .gitignore skips every *.npz; the demo's trained agent is committed on purpose, so the server folder runs on its own.
+!server/model/policy_numpy.npz
+# Made when the demo runs: the Python environment (also in the root .gitignore) and the session logs.
+server/.venv/
+server/results/

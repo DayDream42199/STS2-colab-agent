@@ -1,0 +1,6 @@
+# The launchers must keep their line endings whoever commits them: Windows batch files misread labels with LF-only lines,
+# and bash refuses CRLF. (Downloads of the repo as a .zip follow these too.)
+*.bat      text eol=crlf
+*.sh       text eol=lf
+*.command  text eol=lf
+*.npz      binary

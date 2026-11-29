@@ -1,0 +1,3 @@
+# The demo server's only packages, installed into .venv in this folder by the Start files.
+numpy>=1.24
+gymnasium>=1.0

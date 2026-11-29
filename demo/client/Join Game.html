@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the STS2 co-op playtest</title>
+<!--
+  The player's side of the demo. Open this file in any browser (double-click it), type the address and room code
+  the host's server window shows, and it takes you to the game. Nothing to install: the game itself is served by the
+  host's computer (demo/server). Opening the host's address directly in a browser works just as well.
+-->
+<style>
+:root { --bg: #e9ece8; --panel: #fbfbf7; --sunk: #f1f3ee; --ink: #1c2320; --muted: #5a6761; --line: #d3d9d3;
+  --accent: #1c6b58; --on-accent: #fff; --danger: #b1342a; }
+@media (prefers-color-scheme: dark) { :root { --bg: #121715; --panel: #1c2421; --sunk: #161d1a; --ink: #e8ede9; --muted: #9daba4;
+  --line: #33403a; --accent: #52c4a6; --on-accent: #0a1512; --danger: #f08072; color-scheme: dark; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; }
+main { width: min(460px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 13px; padding: 22px 24px;
+  box-shadow: 0 10px 30px rgba(10, 20, 15, .18); }
+h1 { font-size: 20px; margin: 0 0 6px; }
+p { margin: 0 0 12px; color: var(--muted); }
+label { display: block; font-weight: 600; margin: 12px 0 4px; }
+input { width: 100%; font: inherit; color: inherit; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--sunk); }
+small { display: block; color: var(--muted); margin-top: 3px; }
+.err { color: var(--danger); font-weight: 600; min-height: 1.3em; margin: 10px 0 0; }
+button { font: inherit; font-weight: 650; border: 0; border-radius: 8px; padding: 9px 18px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+.row { display: flex; justify-content: flex-end; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Join the STS2 co-op playtest</h1>
+  <p>Play Slay the Spire 2 fights together with an AI partner. The host's server window shows the address and room code.</p>
+  <form id="f" autocomplete="off">
+    <label for="addr">Host address</label>
+    <input id="addr" placeholder="192.168.1.23:8765" inputmode="url">
+    <small>Or paste the whole link the host shared.</small>
+    <label for="room">Room code</label>
+    <input id="room" maxlength="6" placeholder="KXQP" style="text-transform: uppercase">
+    <p class="err" id="err"></p>
+    <div class="row"><button type="submit">Join</button></div>
+  </form>
+</main>
+<script>
+const DEFAULT_PORT = 8765;
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+};
+const addr = document.getElementById("addr"), room = document.getElementById("room"), err = document.getElementById("err");
+addr.value = store.get("sts2demo_addr");
+(addr.value ? room : addr).focus();
+
+function target() {
+  let text = addr.value.trim(), code = room.value.trim().toUpperCase();
+  if (!text) return {error: "Type the host's address."};
+  if (!/^https?:\/\//i.test(text)) text = "http://" + text;
+  let url;
+  try { url = new URL(text); } catch (e) { return {error: "That doesn't look like an address. It's like 192.168.1.23:8765."}; }
+  code = code || (url.searchParams.get("room") || "").toUpperCase();
+  if (!code) return {error: "Type the room code."};
+  if (!url.port) url.port = String(DEFAULT_PORT);
+  return {href: `${url.protocol}//${url.host}/?room=${encodeURIComponent(code)}`, host: url.host};
+}
+
+document.getElementById("f").addEventListener("submit", e => {
+  e.preventDefault();
+  const t = target();
+  if (t.error) { err.textContent = t.error; return; }
+  store.set("sts2demo_addr", t.host);
+  err.textContent = "";
+  location.href = t.href;
+});
+</script>
+</body>
+</html>
